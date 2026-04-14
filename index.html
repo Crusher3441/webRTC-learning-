@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Camera</title>
   </head>
+  <script src="https://cdn.socket.io/4.7.2/socket.io.min.js"></script>
   <body>
     <h1>Camera testing...</h1>
     <button onclick="startCamera()">open camera</button>
@@ -25,6 +26,8 @@
     <script>
       let peer;
       let localStream;
+      const socket = io("http://localhost:3000");
+
       async function startCamera() {
         try {
           localStream = await navigator.mediaDevices.getUserMedia({
@@ -42,60 +45,56 @@
             if (event.candidate) {
               console.log("ICE Candidate:", JSON.stringify(event.candidate));
             }
-            document.getElementById("iceText").value += JSON.stringify(event.candidate) + "\n";
+            document.getElementById("iceText").value +=
+              JSON.stringify(event.candidate) + "\n";
           };
 
           //send tracks
+          peer.onicecandidate = (event) => {
+            if (event.candidate) {
+              socket.emit("ice", event.candidate);
+            }
+          };
+
+          // ✅ RECEIVE TRACK
+          peer.ontrack = (event) => {
+            console.log("REMOTE STREAM");
+            document.getElementById("remoteVideo").srcObject = event.streams[0];
+          };
+
+          // ✅ ADD TRACKS
           localStream.getTracks().forEach((track) => {
             peer.addTrack(track, localStream);
           });
-
-          //recieve track
-          peer.ontrack = (event) => {
-            console.log("remote track recieve")
-            document.getElementById("remoteVideo").srcObject = event.streams[0];
-          };
         } catch (error) {
           console.error(error);
         }
       }
 
-      async function addIce() {
-        const iceText = document.getElementById("ice").value;
-
-        const candidates = iceText.trim().split("\n");
-
-        for (let c of candidates) {
-          if (c) {
-            await peer.addIceCandidate(JSON.parse(c));
-          }
-        }
-      }
-
       async function createOffer() {
         const offer = await peer.createOffer();
-
         await peer.setLocalDescription(offer);
-
-        document.getElementById("offer").value = JSON.stringify(offer);
+        socket.emit("offer", offer);
       }
 
-      async function createAnswer() {
-        const offer = JSON.parse(document.getElementById("offer").value);
-
+      socket.on("offer", async (offer) => {
         await peer.setRemoteDescription(offer);
 
         const answer = await peer.createAnswer();
         await peer.setLocalDescription(answer);
 
-        document.getElementById("answer").value = JSON.stringify(answer);
-      }
+        socket.emit("answer", answer);
+      });
 
-      async function addAnswer() {
-        const answer = JSON.parse(document.getElementById("answer").value);
-
+      socket.on("answer", async (answer) => {
         await peer.setRemoteDescription(answer);
-      }
+      });
+
+      socket.on("ice", async (candidate) => {
+        if (candidate) {
+          await peer.addIceCandidate(candidate);
+        }
+      });
     </script>
   </body>
 </html>
