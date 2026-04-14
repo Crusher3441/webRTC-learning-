@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Camera</title>
+  </head>
+  <body>
+    <h1>Camera testing...</h1>
+    <button onclick="startCamera()">open camera</button>
+
+    <button onclick="createOffer()">create offer</button>
+    <button onclick="createAnswer()">create answer</button>
+    <button onclick="addAnswer()">add answer</button>
+    <button onclick="addIce()">add ICE</button>
+
+    <textarea id="offer"></textarea>
+    <textarea id="answer"></textarea>
+    <textarea id="iceText"></textarea>
+    <textarea id="ice"></textarea>
+
+    <video id="localVideo" autoplay playsinline></video>
+    <video id="remoteVideo" autoplay playsinline></video>
+
+    <script>
+      let peer;
+      let localStream;
+      async function startCamera() {
+        try {
+          localStream = await navigator.mediaDevices.getUserMedia({
+            video: true,
+            audio: true,
+          });
+
+          const video = document.getElementById("localVideo");
+          video.srcObject = localStream;
+          peer = new RTCPeerConnection({
+            iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
+          });
+
+          peer.onicecandidate = (event) => {
+            if (event.candidate) {
+              console.log("ICE Candidate:", JSON.stringify(event.candidate));
+            }
+            document.getElementById("iceText").value += JSON.stringify(event.candidate) + "\n";
+          };
+
+          //send tracks
+          localStream.getTracks().forEach((track) => {
+            peer.addTrack(track, localStream);
+          });
+
+          //recieve track
+          peer.ontrack = (event) => {
+            console.log("remote track recieve")
+            document.getElementById("remoteVideo").srcObject = event.streams[0];
+          };
+        } catch (error) {
+          console.error(error);
+        }
+      }
+
+      async function addIce() {
+        const iceText = document.getElementById("ice").value;
+
+        const candidates = iceText.trim().split("\n");
+
+        for (let c of candidates) {
+          if (c) {
+            await peer.addIceCandidate(JSON.parse(c));
+          }
+        }
+      }
+
+      async function createOffer() {
+        const offer = await peer.createOffer();
+
+        await peer.setLocalDescription(offer);
+
+        document.getElementById("offer").value = JSON.stringify(offer);
+      }
+
+      async function createAnswer() {
+        const offer = JSON.parse(document.getElementById("offer").value);
+
+        await peer.setRemoteDescription(offer);
+
+        const answer = await peer.createAnswer();
+        await peer.setLocalDescription(answer);
+
+        document.getElementById("answer").value = JSON.stringify(answer);
+      }
+
+      async function addAnswer() {
+        const answer = JSON.parse(document.getElementById("answer").value);
+
+        await peer.setRemoteDescription(answer);
+      }
+    </script>
+  </body>
+</html>
