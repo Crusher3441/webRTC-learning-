@@ -17,19 +17,25 @@ app.get('/',(req,res)=>{
 io.on("connection", (socket) => {
   console.log("User connected:", socket.id);
 
+  socket.on("join-room",(roomId)=>{
+    socket.join(roomId);
+    console.log(`User is connected with room ${roomId}`);
+  })
+
   // receive offer
-  socket.on("offer", (data) => {
-    socket.broadcast.emit("offer", data);
+  socket.on("offer", ({offer,roomId}) => {
+    console.log("backend: ",offer)
+    socket.to(roomId).emit("offer", offer);
   });
 
   // receive answer
-  socket.on("answer", (data) => {
-    socket.broadcast.emit("answer", data);
+  socket.on("answer", ({data,roomId}) => {
+    socket.to(roomId).emit("answer", data);
   });
 
   // receive ICE
-  socket.on("ice", (data) => {
-    socket.broadcast.emit("ice", data);
+  socket.on("ice", ({data,roomId}) => {
+    socket.to(roomId).emit("ice", data);
   });
 
   socket.on("disconnect", () => {
